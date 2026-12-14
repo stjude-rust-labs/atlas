@@ -103,6 +103,13 @@ where
         line.clear();
     }
 
+    if let Some(expected_name) = expected_names.next() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("invalid feature name: expected {expected_name}, got None"),
+        ));
+    }
+
     Ok(())
 }
 
@@ -233,6 +240,51 @@ A1.1\tf1\tprotein_coding\t89\t55\t34\t0.0\t0.0\t0.0
         assert_eq!(counts, [8, 34]);
 
         Ok(())
+    }
+
+    #[test]
+    fn test_read_into_with_invalid_features() {
+        const META: &str = "\
+# gene-model: GENCODE v46
+gene_id\tgene_name\tgene_type\tunstranded\tstranded_first\tstranded_second\ttpm_unstranded\tfpkm_unstranded\tfpkm_uq_unstranded
+N_unmapped\t\t\t0\t0\t0\t\t\t
+N_multimapping\t\t\t0\t0\t0\t\t\t
+N_noFeature\t\t\t0\t0\t0\t\t\t
+N_ambiguous\t\t\t0\t0\t0\t\t\t
+";
+        const F0: &str = "A0.1\tf0\tprotein_coding\t21\t13\t8\t0.0\t0.0\t0.0\n";
+        const F1: &str = "A1.1\tf1\tprotein_coding\t89\t55\t34\t0.0\t0.0\t0.0\n";
+        const F2: &str = "A2.1\tf2\tprotein_coding\t5\t3\t2\t0.0\t0.0\t0.0\n";
+
+        fn t(records: &[&str], expected: &str) {
+            let src = format!("{META}{}", records.concat());
+            let names = [String::from("f0"), String::from("f1")];
+            let mut counts = Vec::new();
+
+            assert!(matches!(
+                read_into(
+                    &mut src.as_bytes(),
+                    &names,
+                    "gene_name",
+                    StrandSpecification::None,
+                    &mut counts,
+                ),
+                Err(e) if e.kind() == io::ErrorKind::InvalidData && e.to_string() == expected
+            ));
+        }
+
+        // missing
+        t(&[], "invalid feature name: expected f0, got None");
+        t(&[F0], "invalid feature name: expected f1, got None");
+
+        // extra
+        t(
+            &[F0, F1, F2],
+            "invalid feature name: expected None, got Some(f2)",
+        );
+
+        // reordered
+        t(&[F1, F0], "invalid feature name: expected f0, got f1");
     }
 
     #[test]

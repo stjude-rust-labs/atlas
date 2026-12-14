@@ -66,6 +66,13 @@ where
         line.clear();
     }
 
+    if let Some(expected_name) = expected_names.next() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("invalid feature name: expected {expected_name}, got None"),
+        ));
+    }
+
     Ok(())
 }
 
@@ -109,6 +116,43 @@ mod tests {
         assert_eq!(counts, [8, 13]);
 
         Ok(())
+    }
+
+    #[test]
+    fn test_read_into_with_invalid_features() {
+        fn t(mut src: &[u8], expected: &str) {
+            let names = [String::from("f0"), String::from("f1")];
+            let mut counts = Vec::new();
+
+            assert!(matches!(
+                read_into(&mut src, &names, &mut counts),
+                Err(e) if e.kind() == io::ErrorKind::InvalidData && e.to_string() == expected
+            ));
+        }
+
+        // missing
+        t(b"", "invalid feature name: expected f0, got None");
+        t(b"f0\t8\n", "invalid feature name: expected f1, got None");
+        t(
+            b"f0\t8\n__no_feature\t0\nf1\t13\n",
+            "invalid feature name: expected f1, got None",
+        );
+        t(
+            b"__no_feature\t0\n",
+            "invalid feature name: expected f0, got None",
+        );
+
+        // extra
+        t(
+            b"f0\t8\nf1\t13\nf2\t21\n",
+            "invalid feature name: expected None, got Some(f2)",
+        );
+
+        // reordered
+        t(
+            b"f1\t13\nf0\t8\n",
+            "invalid feature name: expected f0, got f1",
+        );
     }
 
     #[test]

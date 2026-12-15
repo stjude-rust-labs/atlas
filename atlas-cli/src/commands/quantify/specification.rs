@@ -184,7 +184,7 @@ fn count_single_record(
                 counts.forward += 1
             }
             (Strand::Forward, Strand::Reverse) | (Strand::Reverse, Strand::Forward) => {
-                counts.forward += 1
+                counts.reverse += 1
             }
         }
 
@@ -229,4 +229,90 @@ fn count_segmented_record(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{iter, num::NonZero};
+
+    use noodles::sam::{
+        self,
+        alignment::{
+            RecordBuf,
+            io::Write as _,
+            record::cigar::{Op, op::Kind},
+        },
+        header::record::value::{Map, map::ReferenceSequence},
+    };
+
+    use super::*;
+
+    fn build_single_end_bam(
+        forward_count: usize,
+        reverse_count: usize,
+    ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let header = sam::Header::builder()
+            .add_reference_sequence(
+                "sq0",
+                Map::<ReferenceSequence>::new(NonZero::try_from(100)?),
+            )
+            .build();
+
+        let mut writer = bam::io::Writer::from(Vec::new());
+        writer.write_header(&header)?;
+
+        let forward = iter::repeat_n(Flags::empty(), forward_count);
+        let reverse = iter::repeat_n(Flags::REVERSE_COMPLEMENTED, reverse_count);
+
+        for flags in forward.chain(reverse) {
+            let record = RecordBuf::builder()
+                .set_flags(flags)
+                .set_reference_sequence_id(0)
+                .set_alignment_start(Position::try_from(10)?)
+                .set_cigar([Op::new(Kind::Match, 4)].into_iter().collect())
+                .build();
+
+            writer.write_alignment_record(&header, &record)?;
+        }
+
+        Ok(writer.into_inner())
+    }
+
+    #[test]
+    fn test_detect_with_single_end_records() -> Result<(), Box<dyn std::error::Error>> {
+        fn t(
+            forward_count: usize,
+            reverse_count: usize,
+            expected: StrandSpecification,
+        ) -> Result<(), Box<dyn std::error::Error>> {
+            let src = build_single_end_bam(forward_count, reverse_count)?;
+            let mut reader = bam::io::Reader::from(&src[..]);
+            reader.read_header()?;
+
+            let mut tree = IntervalTree::default();
+            let interval = Position::try_from(1)?..=Position::try_from(50)?;
+            tree.insert(interval, ("f0", gff::feature::record::Strand::Forward));
+
+            let (library_layout, actual) = detect(&mut reader, &vec![tree])?;
+
+            assert!(matches!(library_layout, LibraryLayout::Single));
+            assert_eq!(actual, expected, "{forward_count}F/{reverse_count}R");
+
+            Ok(())
+        }
+
+        t(0, 0, StrandSpecification::None)?;
+
+        t(8, 0, StrandSpecification::Forward)?;
+        t(0, 8, StrandSpecification::Reverse)?;
+        t(4, 4, StrandSpecification::None)?;
+
+        // The threshold (75%) is exclusive.
+        t(6, 2, StrandSpecification::None)?;
+        t(7, 2, StrandSpecification::Forward)?;
+        t(2, 6, StrandSpecification::None)?;
+        t(2, 7, StrandSpecification::Reverse)?;
+
+        Ok(())
+    }
 }

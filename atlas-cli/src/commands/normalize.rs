@@ -68,7 +68,7 @@ pub fn normalize(args: normalize::Args) -> Result<(), NormalizeError> {
             counts
                 .chunks_exact(names.len())
                 .map(|sample| fpkm::normalize(&lengths, sample))
-                .collect()
+                .collect::<io::Result<Vec<_>>>()?
         }
         Method::MedianOfRatios => {
             median_of_ratios::normalize_vec(sample_count, names.len(), counts)?
@@ -80,7 +80,7 @@ pub fn normalize(args: normalize::Args) -> Result<(), NormalizeError> {
             counts
                 .chunks_exact(names.len())
                 .map(|sample| tpm::normalize(&lengths, sample))
-                .collect()
+                .collect::<io::Result<Vec<_>>>()?
         }
     };
 

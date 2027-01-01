@@ -174,7 +174,7 @@ async fn index(
                             .collect();
 
                         atlas_core::counts::normalization::fpkm::normalize_map(&features, &counts)
-                            .unwrap()
+                            .map_err(|e| Error::Anyhow(e.into()))?
                     }
                     Normalize::MedianOfRatios => unreachable!(),
                     Normalize::Tpm => {
@@ -185,7 +185,7 @@ async fn index(
                             .collect();
 
                         atlas_core::counts::normalization::tpm::normalize_map(&features, &counts)
-                            .unwrap()
+                            .map_err(|e| Error::Anyhow(e.into()))?
                     }
                 };
 

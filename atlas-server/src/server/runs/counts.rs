@@ -116,7 +116,8 @@ async fn index(
                     .map(|row| (row.name, row.value as u32))
                     .collect();
 
-                atlas_core::counts::normalization::fpkm::normalize_map(&features, &counts).unwrap()
+                atlas_core::counts::normalization::fpkm::normalize_map(&features, &counts)
+                    .map_err(|e| Error::Anyhow(e.into()))?
             }
             Normalize::MedianOfRatios => {
                 // Applying median of ratios to a single sample is a no-op.
@@ -130,7 +131,8 @@ async fn index(
                     .map(|row| (row.name, row.value as u32))
                     .collect();
 
-                atlas_core::counts::normalization::tpm::normalize_map(&features, &counts).unwrap()
+                atlas_core::counts::normalization::tpm::normalize_map(&features, &counts)
+                    .map_err(|e| Error::Anyhow(e.into()))?
             }
         };
 
